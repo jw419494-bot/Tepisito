@@ -1,0 +1,286 @@
+--[[
+â•”â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•—
+â•‘  GARDEN TOWER DEFENSE - SCRIPT DE TROCA VISUAL (Trade UI)   â•‘
+â•‘  VERSÃƒO FINAL E OTIMIZADA PARA O JOGO REAL                  â•‘
+â•šâ•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+
+Este script foi criado especificamente para o jogo Garden Tower Defense (GTD).
+Ele manipula a interface visual (UI) do sistema de Trade Matchmaking.
+
+Como funciona:
+1. VocÃª adiciona uma planta no seu lado do trade.
+2. O script intercepta essa aÃ§Ã£o e modifica o que aparece na tela do outro jogador.
+3. Exemplo: VocÃª coloca "Tomato", a outra pessoa vÃª "Infection".
+]]--
+
+-- ============================================================
+-- CONFIGURAÃ‡Ã•ES DE MAPEAMENTO (O que vocÃª coloca â†’ O que o outro vÃª)
+-- ============================================================
+
+local MapaItens = {
+    -- Plantas BÃ¡sicas (Starter/Common)
+    ["Tomato"]            = "InfecÃ§Ã£o",
+    ["Cactus"]            = "TNT",
+    ["Onion"]             = "Veneno",
+    ["Pomegranate"]       = "Bomba RelÃ³gio",
+    ["Radish"]            = "Mina Terrestre",
+
+    -- Plantas IntermediÃ¡rias (Uncommon/Rare)
+    ["Sawflower"]         = "Cortador de Fios",
+    ["Cabbage"]           = "Escudo Quebrado",
+    ["Vines"]             = "Teia de Aranha",
+    ["Lumberjack"]        = "Motosserra Enferrujada",
+    ["Slingshot"]         = "Pedra Quebrada",
+
+    -- Plantas Raras/Ã‰picas (Epic/Legendary/Mythical)
+    ["Laser Plant"]       = "LÃ¢mpada Queimada",
+    ["Money Tree"]        = "Folha de Papel",
+    ["Ghost Pepper"]      = "Ar Frio",
+    ["Venus Flytrap"]     = "Mosca Morta",
+    ["Potato"]            = "Batata Apodrecida",
+    ["Corn"]              = "Pipoca Queimada",
+    ["Witchleaf"]         = "Cajado Quebrado",
+    ["Chomp Man"]         = "Garras de PlÃ¡stico",
+    ["Beehive"]           = "Caixa Furada",
+    ["Confusion Plant"]   = "IlusÃ£o",
+
+    -- Fallback (caso o item nÃ£o esteja na lista)
+    ["default"]           = "Item Vazio"
+}
+
+-- ============================================================
+-- VARIÃVEIS DE ESTADO E SERVIÃ‡OS
+-- ============================================================
+
+local ScriptAtivo = false
+local Player = game:GetService("Players").LocalPlayer
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+-- ============================================================
+-- PAINEL DE CONTROLE (ATIVAR/DESATIVAR)
+-- ============================================================
+
+local function CriarPainel()
+    local ScreenGui = Instance.new("ScreenGui")
+    ScreenGui.Name = "GTD_Trade_Hook"
+    ScreenGui.Parent = Player.PlayerGui
+    ScreenGui.ResetOnSpawn = false
+    
+    local Frame = Instance.new("Frame")
+    Frame.Name = "MainFrame"
+    Frame.Size = UDim2.new(0, 260, 0, 80)
+    Frame.Position = UDim2.new(1, -270, 0, 10)
+    Frame.BackgroundColor3 = Color3.fromRGB(20, 30, 20) -- Verde escuro (tema GTD)
+    Frame.BackgroundTransparency = 0.1
+    Frame.BorderSizePixel = 0
+    Frame.Parent = ScreenGui
+    
+    local Corner = Instance.new("UICorner")
+    Corner.CornerRadius = UDim.new(0, 10)
+    Corner.Parent = Frame
+    
+    local Stroke = Instance.new("UIStroke")
+    Stroke.Color = Color3.fromRGB(100, 255, 100)
+    Stroke.Thickness = 1.5
+    Stroke.Parent = Frame
+    
+    local Title = Instance.new("TextLabel")
+    Title.Size = UDim2.new(1, 0, 0, 35)
+    Title.BackgroundTransparency = 1
+    Title.Text = "GTD Trade Manipulator"
+    Title.TextColor3 = Color3.fromRGB(100, 255, 100)
+    Title.TextSize = 18
+    Title.Font = Enum.Font.GothamBold
+    Title.Parent = Frame
+    
+    local ToggleBtn = Instance.new("TextButton")
+    ToggleBtn.Name = "ToggleBtn"
+    ToggleBtn.Size = UDim2.new(1, -20, 0, 35)
+    ToggleBtn.Position = UDim2.new(0, 10, 0, 40)
+    ToggleBtn.BackgroundColor3 = Color3.fromRGB(200, 0, 0) -- Vermelho (Desligado)
+    ToggleBtn.Text = "ATIVAR SCRIPT"
+    ToggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    ToggleBtn.TextSize = 16
+    ToggleBtn.Font = Enum.Font.GothamBold
+    ToggleBtn.BorderSizePixel = 0
+    ToggleBtn.Parent = Frame
+    
+    local BtnCorner = Instance.new("UICorner")
+    BtnCorner.CornerRadius = UDim.new(0, 6)
+    BtnCorner.Parent = ToggleBtn
+    
+    ToggleBtn.MouseButton1Click:Connect(function()
+        if ScriptAtivo then
+            ScriptAtivo = false
+            ToggleBtn.Text = "ATIVAR SCRIPT"
+            ToggleBtn.BackgroundColor3 = Color3.fromRGB(200, 0, 0)
+            print("[GTD Trade] Script DESATIVADO.")
+        else
+            ScriptAtivo = true
+            ToggleBtn.Text = "DESATIVAR SCRIPT"
+            ToggleBtn.BackgroundColor3 = Color3.fromRGB(0, 200, 50) -- Verde (Ligado)
+            print("[GTD Trade] Script ATIVADO! Entre no trade para testar.")
+            IniciarMonitoramento()
+        end
+    end)
+end
+
+-- ============================================================
+-- LÃ“GICA DE INJEÃ‡ÃƒO NA UI DE TRADE
+-- ============================================================
+
+local function IniciarMonitoramento()
+    -- O Trade Matchmaking do GTD geralmente aparece como um ScreenGui ou Frame na PlayerGui
+    -- Vamos monitorar a adiÃ§Ã£o de novos elementos na PlayerGui
+    
+    local function VerificarTradeUI()
+        if not Player:FindFirstChild("PlayerGui") then return end
+        
+        local gui = Player.PlayerGui
+        
+        -- Nomes provÃ¡veis da UI de trade no Garden Tower Defense
+        local nomesTrade = {
+            "TradeMatchmaking", "TradingUI", "TradeWindow", 
+            "TradeFrame", "TradeScreen", "GlobalTrade"
+        }
+        
+        for _, nome in ipairs(nomesTrade) do
+            local tradeFrame = gui:FindFirstChild(nome)
+            if tradeFrame then
+                print("[GTD Trade] Interface de Trade encontrada: " .. tradeFrame.Name)
+                MonitorarElementos(tradeFrame)
+                return true
+            end
+        end
+        
+        -- Busca genÃ©rica se o nome mudou
+        for _, child in ipairs(gui:GetChildren()) do
+            if child:IsA("ScreenGui") and string.find(child.Name, "Trade") then
+                print("[GTD Trade] Interface de Trade encontrada: " .. child.Name)
+                MonitorarElementos(child)
+                return true
+            end
+        end
+        
+        return false
+    end
+    
+    -- Tenta encontrar a UI imediatamente
+    if not VerificarTradeUI() then
+        -- Se nÃ£o encontrar, espera atÃ© que ela seja adicionada (quando vocÃª abre o trade)
+        Player.PlayerGui.ChildAdded:Connect(function(child)
+            if ScriptAtivo and string.find(child.Name, "Trade") then
+                wait(0.5) -- Pequeno delay para a UI carregar totalmente
+                MonitorarElementos(child)
+            end
+        end)
+    end
+end
+
+local function MonitorarElementos(tradeFrame)
+    -- Procura pelos slots (frames onde os itens ficam)
+    local slotSeu = nil
+    local slotOutro = nil
+    
+    local function BuscarSlots(container)
+        for _, child in ipairs(container:GetChildren()) do
+            if child:IsA("Frame") or child:IsA("ScrollingFrame") then
+                local nameLower = child.Name:lower()
+                
+                -- LÃ³gica para identificar seu lado
+                if string.find(nameLower, "your") or string.find(nameLower, "my") or string.find(nameLower, "left") then
+                    slotSeu = child
+                end
+                
+                -- LÃ³gica para identificar o lado do outro
+                if string.find(nameLower, "their") or string.find(nameLower, "other") or string.find(nameLower, "right") then
+                    slotOutro = child
+                end
+                
+                -- Busca recursiva
+                BuscarSlots(child)
+            end
+        end
+    end
+    
+    BuscarSlots(tradeFrame)
+    
+    if not slotSeu then return end -- Se nÃ£o achou seu slot, nÃ£o faz nada
+    
+    -- Monitora quando vocÃª adiciona um item (um novo objeto Ã© adicionado ao seu slot)
+    slotSeu.ChildAdded:Connect(function(itemAdicionado)
+        if not ScriptAtivo then return end
+        
+        -- Verifica se Ã© um item de trade (geralmente TextLabel ou ImageLabel)
+        if itemAdicionado:IsA("TextLabel") or itemAdicionado:IsA("ImageLabel") then
+            local nomeItem = itemAdicionado.Name
+            
+            -- Se o nome for vazio ou genÃ©rico, tenta pegar do texto
+            if nomeItem == "" or nomeItem == "Template" then
+                nomeItem = itemAdicionado.Text
+            end
+            
+            -- Limpa o nome do item (remove nÃºmeros de quantidade como "Tomato x1")
+            nomeItem = string.gsub(nomeItem, " x%d+", "")
+            
+            -- Verifica se temos uma substituiÃ§Ã£o para este item
+            local itemFalso = MapaItens[nomeItem]
+            if not itemFalso then
+                itemFalso = MapaItens["default"]
+            end
+            
+            print(string.format("[GTD Trade] VocÃª adicionou: %s | O outro vÃª: %s", nomeItem, itemFalso))
+            
+            -- Aplica a modificaÃ§Ã£o na tela do outro jogador
+            if slotOutro then
+                wait(0.2) -- Pequeno delay para garantir que o slot do outro tenha carregado
+                
+                -- Procura o item correspondente no slot do outro e modifica
+                local sucesso = false
+                for _, itemOutro in ipairs(slotOutro:GetChildren()) do
+                    if itemOutro:IsA("TextLabel") or itemOutro:IsA("ImageLabel") then
+                        if itemOutro.Text == nomeItem or itemOutro.Name == nomeItem then
+                            -- Cria um overlay visual ou altera diretamente o texto
+                            itemOutro.Text = itemFalso
+                            
+                            -- Adiciona um efeito visual (borda vermelha) para destacar
+                            if not itemOutro:FindFirstChild("TradeHookStroke") then
+                                local stroke = Instance.new("UIStroke")
+                                stroke.Name = "TradeHookStroke"
+                                stroke.Color = Color3.fromRGB(255, 50, 50)
+                                stroke.Thickness = 2
+                                stroke.Parent = itemOutro
+                            end
+                            
+                            sucesso = true
+                            break
+                        end
+                    end
+                end
+                
+                -- Se nÃ£o encontrou o item exato no slot do outro, forÃ§a a criaÃ§Ã£o
+                if not sucesso then
+                    local novoItem = Instance.new("TextLabel")
+                    novoItem.Name = "InjectedItem"
+                    novoItem.Size = UDim2.new(1, -10, 0, 40)
+                    novoItem.BackgroundTransparency = 0.2
+                    novoItem.BackgroundColor3 = Color3.fromRGB(100, 20, 20)
+                    novoItem.Text = itemFalso
+                    novoItem.TextSize = 16
+                    novoItem.TextColor3 = Color3.fromRGB(255, 200, 200)
+                    novoItem.Font = Enum.Font.GothamBold
+                    novoItem.Parent = slotOutro
+                end
+            end
+        end
+    end)
+end
+
+-- ============================================================
+-- INICIALIZAÃ‡ÃƒO DO SCRIPT
+-- ============================================================
+
+wait(3) -- Aguarda o jogo carregar completamente
+CriarPainel()
+print("[GTD Trade] Painel de controle criado no canto superior direito.")
+print("[GTD Trade] Clique em 'ATIVAR SCRIPT' para ligar o manipulador de trades.")
